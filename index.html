@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Check-in de Entrega</title>
+<style>
+  :root { --verde:#1E8A43; --grafite:#2b2f33; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         background:#f4f5f6; color:var(--grafite); }
+  .wrap { max-width:460px; margin:0 auto; padding:clamp(16px,5vw,28px); }
+  h1 { font-size:1.35rem; margin:.2em 0 .1em; }
+  .lead { color:#555; font-size:.95rem; margin:0 0 18px; }
+  .card { background:#fff; border:1px solid #e3e5e8; border-radius:14px; padding:18px; margin-bottom:16px; }
+  label { display:block; font-weight:600; font-size:.85rem; margin-bottom:6px; }
+  input { width:100%; padding:12px; font-size:1.05rem; border:1px solid #c9ccd0;
+          border-radius:10px; text-transform:uppercase; }
+  button { width:100%; padding:15px; font-size:1.05rem; font-weight:700; color:#fff;
+           background:var(--verde); border:0; border-radius:12px; margin-top:8px; }
+  button.sec { background:#fff; color:var(--verde); border:2px solid var(--verde); }
+  video, canvas, img#foto { width:100%; border-radius:12px; background:#000; display:block; }
+  .hide { display:none; }
+  .ok { color:var(--verde); font-weight:700; }
+  .err { color:#c0392b; font-weight:600; }
+  .loc { font-size:.9rem; line-height:1.5; }
+  .loc a { color:var(--verde); }
+  .aviso { font-size:.8rem; color:#777; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Check-in de entrega</h1>
+  <p class="lead">Vamos registrar sua <b>selfie</b> e sua <b>localização</b> para confirmar a chegada. Seu aparelho vai pedir permissão da câmera e do GPS.</p>
+
+  <!-- passo 1: câmera já abre -->
+  <div class="card" id="passoCam">
+    <video id="cam" playsinline autoplay muted></video>
+    <button id="tirar">Tirar selfie</button>
+    <p class="aviso" id="camErr"></p>
+  </div>
+
+  <!-- passo 2: dados depois da foto -->
+  <div class="card hide" id="passoDados">
+    <img id="foto" alt="selfie">
+    <label for="placa" style="margin-top:12px">Placa do veículo</label>
+    <input id="placa" placeholder="ABC1D23" autocomplete="off" maxlength="8">
+    <button id="confirmar">Confirmar check-in</button>
+    <button class="sec" id="refazer">Refazer foto</button>
+  </div>
+
+  <!-- passo 3: resultado -->
+  <div class="card hide" id="passoFim">
+    <img id="foto2" alt="selfie">
+    <p class="loc" id="locInfo">Obtendo localização…</p>
+    <p id="status"></p>
+    <button class="sec" id="novo">Novo check-in</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let stream = null, fotoURL = null;
+
+async function abrirCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user' }, audio:false });
+    $('cam').srcObject = stream;
+  } catch (e) {
+    $('camErr').innerHTML = '<span class="err">Não foi possível abrir a câmera. Permita o acesso e recarregue a página.</span>';
+  }
+}
+abrirCamera();
+
+$('tirar').onclick = () => {
+  const v = $('cam');
+  if (!v.videoWidth) return;
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  fotoURL = c.toDataURL('image/jpeg', 0.85);
+  $('foto').src = fotoURL;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  $('passoCam').classList.add('hide');
+  $('passoDados').classList.remove('hide');
+  $('placa').focus();
+};
+
+$('refazer').onclick = () => location.reload();
+$('novo').onclick = () => location.reload();
+
+$('confirmar').onclick = () => {
+  const placa = $('placa').value.trim();
+  if (!placa) { $('placa').focus(); return; }
+  $('foto2').src = fotoURL;
+  $('passoDados').classList.add('hide');
+  $('passoFim').classList.remove('hide');
+  pegarLocal(placa);
+};
+
+function pegarLocal(placa) {
+  if (!navigator.geolocation) {
+    $('locInfo').innerHTML = '<span class="err">GPS não disponível neste aparelho.</span>';
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    p => {
+      const { latitude:la, longitude:lo, accuracy:ac } = p.coords;
+      $('locInfo').innerHTML =
+        `Placa: <b>${placa.toUpperCase()}</b><br>` +
+        `Local: <b>${la.toFixed(6)}, ${lo.toFixed(6)}</b> (±${Math.round(ac)} m)<br>` +
+        `<a href="https://maps.google.com/?q=${la},${lo}" target="_blank" rel="noopener">Abrir no mapa</a>`;
+      $('status').innerHTML = '<span class="ok">Check-in registrado nesta tela ✓</span>';
+    },
+    () => { $('locInfo').innerHTML = '<span class="err">Não foi possível obter a localização. Permita o GPS e refaça.</span>'; },
+    { enableHighAccuracy:true, timeout:15000 }
+  );
+}
+</script>
+</body>
+</html>
