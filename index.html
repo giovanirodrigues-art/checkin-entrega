@@ -13,56 +13,52 @@
   h1 { font-size:1.35rem; margin:.2em 0 .1em; }
   .lead { color:#555; font-size:.95rem; margin:0 0 18px; }
   .card { background:#fff; border:1px solid #e3e5e8; border-radius:14px; padding:18px; margin-bottom:16px; }
-  label { display:block; font-weight:600; font-size:.85rem; margin-bottom:6px; }
-  input { width:100%; padding:12px; font-size:1.05rem; border:1px solid #c9ccd0;
-          border-radius:10px; text-transform:uppercase; }
-  button { width:100%; padding:15px; font-size:1.05rem; font-weight:700; color:#fff;
-           background:var(--verde); border:0; border-radius:12px; margin-top:8px; }
-  button.sec { background:#fff; color:var(--verde); border:2px solid var(--verde); }
-  video, canvas, img#foto { width:100%; border-radius:12px; background:#000; display:block; }
+  video, img#foto { width:100%; border-radius:12px; background:#000; display:block; }
   .hide { display:none; }
   .ok { color:var(--verde); font-weight:700; }
   .err { color:#c0392b; font-weight:600; }
-  .loc { font-size:.9rem; line-height:1.5; }
+  .loc { font-size:.9rem; line-height:1.5; margin-top:10px; }
   .loc a { color:var(--verde); }
-  .aviso { font-size:.8rem; color:#777; margin-top:10px; }
+  .aviso { font-size:.82rem; color:#777; margin-top:10px; }
+  button { width:100%; padding:15px; font-size:1.05rem; font-weight:700; color:#fff;
+           background:var(--verde); border:0; border-radius:12px; margin-top:12px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Check-in de entrega</h1>
-  <p class="lead">Vamos registrar sua <b>selfie</b> e sua <b>localização</b> para confirmar a chegada. Seu aparelho vai pedir permissão da câmera e do GPS.</p>
+  <p class="lead">Para liberar o check-in, sua <b>selfie</b> será tirada e enviada para conferência do cadastro, junto com sua <b>localização</b>. Seu aparelho vai pedir permissão da câmera e do GPS.</p>
 
-  <!-- passo 1: câmera já abre e tira sozinha -->
+  <!-- câmera -->
   <div class="card" id="passoCam">
     <div style="position:relative">
       <video id="cam" playsinline autoplay muted></video>
-      <div id="contagem" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:5rem;font-weight:800;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6)"></div>
+      <div id="flash" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:1.4rem;font-weight:800;background:rgba(255,255,255,.85);color:#1E8A43"></div>
     </div>
-    <p class="aviso" id="camErr">Fique de frente para a câmera. A selfie será tirada automaticamente.</p>
+    <p class="aviso" id="camErr">Fique de frente para a câmera. A selfie é tirada automaticamente.</p>
   </div>
 
-  <!-- passo 2: dados depois da foto -->
-  <div class="card hide" id="passoDados">
-    <img id="foto" alt="selfie">
-    <label for="placa" style="margin-top:12px">Placa do veículo</label>
-    <input id="placa" placeholder="ABC1D23" autocomplete="off" maxlength="8">
-    <button id="confirmar">Confirmar check-in</button>
-    <button class="sec" id="refazer">Refazer foto</button>
-  </div>
-
-  <!-- passo 3: resultado -->
+  <!-- resultado -->
   <div class="card hide" id="passoFim">
-    <img id="foto2" alt="selfie">
-    <p class="loc" id="locInfo">Obtendo localização…</p>
-    <p id="status"></p>
-    <button class="sec" id="novo">Novo check-in</button>
+    <img id="foto" alt="selfie">
+    <p id="status">Enviando…</p>
+    <p class="loc" id="locInfo"></p>
+    <button id="novo">Novo check-in</button>
   </div>
 </div>
 
 <script>
+const WEBAPP_URL = ''; // preencher com a URL do web app do Apps Script
 const $ = id => document.getElementById(id);
-let stream = null, fotoURL = null;
+let stream = null, fotoURL = null, loc = null;
+
+// pega a localização em paralelo, assim que entra
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(
+    p => { loc = { lat:p.coords.latitude, lon:p.coords.longitude, ac:p.coords.accuracy }; },
+    () => {}, { enableHighAccuracy:true, timeout:15000 }
+  );
+}
 
 async function abrirCamera() {
   try {
@@ -83,52 +79,41 @@ function tirarFoto() {
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext('2d').drawImage(v, 0, 0);
   fotoURL = c.toDataURL('image/jpeg', 0.85);
-  $('foto').src = fotoURL;
   if (stream) stream.getTracks().forEach(t => t.stop());
-  // flash visível: a pessoa percebe que a selfie foi tirada
-  const fl = $('contagem');
-  fl.style.display = 'flex';
-  fl.style.background = 'rgba(255,255,255,.85)';
-  fl.style.fontSize = '1.4rem';
-  fl.style.color = '#1E8A43';
-  fl.textContent = 'Selfie registrada ✓';
-  setTimeout(() => {
-    $('passoCam').classList.add('hide');
-    $('passoDados').classList.remove('hide');
-    $('placa').focus();
-  }, 600);
+  const fl = $('flash'); fl.style.display = 'flex'; fl.textContent = 'Selfie registrada ✓';
+  setTimeout(enviar, 500);
 }
 
-$('refazer').onclick = () => location.reload();
-$('novo').onclick = () => location.reload();
-
-$('confirmar').onclick = () => {
-  const placa = $('placa').value.trim();
-  if (!placa) { $('placa').focus(); return; }
-  $('foto2').src = fotoURL;
-  $('passoDados').classList.add('hide');
+function enviar() {
+  $('foto').src = fotoURL;
+  $('passoCam').classList.add('hide');
   $('passoFim').classList.remove('hide');
-  pegarLocal(placa);
-};
-
-function pegarLocal(placa) {
-  if (!navigator.geolocation) {
-    $('locInfo').innerHTML = '<span class="err">GPS não disponível neste aparelho.</span>';
+  if (loc) {
+    $('locInfo').innerHTML =
+      `Local: <b>${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}</b> (±${Math.round(loc.ac)} m) · ` +
+      `<a href="https://maps.google.com/?q=${loc.lat},${loc.lon}" target="_blank" rel="noopener">mapa</a>`;
+  }
+  if (!WEBAPP_URL) {
+    $('status').innerHTML = '<span class="err">Envio ainda não configurado (falta a URL do web app).</span>';
     return;
   }
-  navigator.geolocation.getCurrentPosition(
-    p => {
-      const { latitude:la, longitude:lo, accuracy:ac } = p.coords;
-      $('locInfo').innerHTML =
-        `Placa: <b>${placa.toUpperCase()}</b><br>` +
-        `Local: <b>${la.toFixed(6)}, ${lo.toFixed(6)}</b> (±${Math.round(ac)} m)<br>` +
-        `<a href="https://maps.google.com/?q=${la},${lo}" target="_blank" rel="noopener">Abrir no mapa</a>`;
-      $('status').innerHTML = '<span class="ok">Check-in registrado nesta tela ✓</span>';
-    },
-    () => { $('locInfo').innerHTML = '<span class="err">Não foi possível obter a localização. Permita o GPS e refaça.</span>'; },
-    { enableHighAccuracy:true, timeout:15000 }
-  );
+  fetch(WEBAPP_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      foto: fotoURL,
+      lat: loc ? loc.lat : '',
+      lon: loc ? loc.lon : ''
+    })
+  }).then(() => {
+    $('status').innerHTML = '<span class="ok">Selfie enviada para verificação ✓</span>';
+  }).catch(() => {
+    $('status').innerHTML = '<span class="err">Falha ao enviar. Tente de novo.</span>';
+  });
 }
+
+$('novo').onclick = () => location.reload();
 </script>
 </body>
 </html>
