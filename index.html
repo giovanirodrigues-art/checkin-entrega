@@ -69,39 +69,34 @@ async function abrirCamera() {
     stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user' }, audio:false });
     const v = $('cam');
     v.srcObject = stream;
-    v.onloadedmetadata = () => contarETirar();
+    v.onloadedmetadata = () => tirarFoto();
   } catch (e) {
     $('camErr').innerHTML = '<span class="err">Não foi possível abrir a câmera. Permita o acesso e recarregue a página.</span>';
   }
 }
 abrirCamera();
 
-function contarETirar() {
-  const el = $('contagem');
-  el.style.display = 'flex';
-  let n = 3;
-  el.textContent = n;
-  const t = setInterval(() => {
-    n--;
-    if (n > 0) { el.textContent = n; return; }
-    clearInterval(t);
-    el.style.display = 'none';
-    tirarFoto();
-  }, 1000);
-}
-
 function tirarFoto() {
   const v = $('cam');
-  if (!v.videoWidth) { setTimeout(tirarFoto, 300); return; }
+  if (!v.videoWidth) { setTimeout(tirarFoto, 150); return; }
   const c = document.createElement('canvas');
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext('2d').drawImage(v, 0, 0);
   fotoURL = c.toDataURL('image/jpeg', 0.85);
   $('foto').src = fotoURL;
   if (stream) stream.getTracks().forEach(t => t.stop());
-  $('passoCam').classList.add('hide');
-  $('passoDados').classList.remove('hide');
-  $('placa').focus();
+  // flash visível: a pessoa percebe que a selfie foi tirada
+  const fl = $('contagem');
+  fl.style.display = 'flex';
+  fl.style.background = 'rgba(255,255,255,.85)';
+  fl.style.fontSize = '1.4rem';
+  fl.style.color = '#1E8A43';
+  fl.textContent = 'Selfie registrada ✓';
+  setTimeout(() => {
+    $('passoCam').classList.add('hide');
+    $('passoDados').classList.remove('hide');
+    $('placa').focus();
+  }, 600);
 }
 
 $('refazer').onclick = () => location.reload();
