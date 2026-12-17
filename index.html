@@ -33,11 +33,13 @@
   <h1>Check-in de entrega</h1>
   <p class="lead">Vamos registrar sua <b>selfie</b> e sua <b>localização</b> para confirmar a chegada. Seu aparelho vai pedir permissão da câmera e do GPS.</p>
 
-  <!-- passo 1: câmera já abre -->
+  <!-- passo 1: câmera já abre e tira sozinha -->
   <div class="card" id="passoCam">
-    <video id="cam" playsinline autoplay muted></video>
-    <button id="tirar">Tirar selfie</button>
-    <p class="aviso" id="camErr"></p>
+    <div style="position:relative">
+      <video id="cam" playsinline autoplay muted></video>
+      <div id="contagem" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:5rem;font-weight:800;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6)"></div>
+    </div>
+    <p class="aviso" id="camErr">Fique de frente para a câmera. A selfie será tirada automaticamente.</p>
   </div>
 
   <!-- passo 2: dados depois da foto -->
@@ -65,16 +67,32 @@ let stream = null, fotoURL = null;
 async function abrirCamera() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user' }, audio:false });
-    $('cam').srcObject = stream;
+    const v = $('cam');
+    v.srcObject = stream;
+    v.onloadedmetadata = () => contarETirar();
   } catch (e) {
     $('camErr').innerHTML = '<span class="err">Não foi possível abrir a câmera. Permita o acesso e recarregue a página.</span>';
   }
 }
 abrirCamera();
 
-$('tirar').onclick = () => {
+function contarETirar() {
+  const el = $('contagem');
+  el.style.display = 'flex';
+  let n = 3;
+  el.textContent = n;
+  const t = setInterval(() => {
+    n--;
+    if (n > 0) { el.textContent = n; return; }
+    clearInterval(t);
+    el.style.display = 'none';
+    tirarFoto();
+  }, 1000);
+}
+
+function tirarFoto() {
   const v = $('cam');
-  if (!v.videoWidth) return;
+  if (!v.videoWidth) { setTimeout(tirarFoto, 300); return; }
   const c = document.createElement('canvas');
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext('2d').drawImage(v, 0, 0);
@@ -84,7 +102,7 @@ $('tirar').onclick = () => {
   $('passoCam').classList.add('hide');
   $('passoDados').classList.remove('hide');
   $('placa').focus();
-};
+}
 
 $('refazer').onclick = () => location.reload();
 $('novo').onclick = () => location.reload();
